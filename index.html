@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -37,7 +38,7 @@
   }
   canvas {
     background-color: white;
-    max-width: 300px; /* プレビュー用サイズ */
+    max-width: 300px; /* スマホ画面等でのプレビュー用サイズ */
     height: auto;
     border: 2px solid #334155;
     border-radius: 4px;
@@ -56,7 +57,7 @@
     transition: all 0.2s;
   }
   button:hover { background: #22d3ee; box-shadow: 0 0 10px rgba(34, 211, 238, 0.5); }
-  .note { font-size: 12px; color: #94a3b8; margin-top: 10px; text-align: left; }
+  .note { font-size: 12px; color: #94a3b8; margin-top: 10px; text-align: left; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -67,14 +68,15 @@
   <canvas id="canvas"></canvas>
   <button id="downloadBtn" style="display: none;">JPEGダウンロード</button>
   <div class="note">
-    ※生成された画像をコンビニプリンターの「写真プリント（L判）」で印刷し、薄い枠線に沿ってカットしてください。
+    ※画像全体が枠内に収まるように調整されます（端は切れません）。<br>
+    ※生成された画像をコンビニの「写真プリント（L判）」で印刷し、薄いグレーの枠線に沿ってカットしてください。
   </div>
 </div>
 
 <script>
   // 高画質(300dpi)でのピクセルサイズ定義
   // L判サイズ: 89mm × 127mm
-  const L_WIDTH = 1051;
+  const L_WIDTH = 1051; 
   const L_HEIGHT = 1500;
 
   // ポケカサイズ: 63mm × 88mm
@@ -97,33 +99,41 @@
     reader.onload = function(event) {
       const img = new Image();
       img.onload = function() {
-        // 背景をリセット
+        // 背景を白でリセット
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(0, 0, L_WIDTH, L_HEIGHT);
 
-        // 中央の座標を計算
+        // カード枠の左上座標（L判の中央に配置）
         const x = (L_WIDTH - CARD_WIDTH) / 2;
         const y = (L_HEIGHT - CARD_HEIGHT) / 2;
 
-        // 画像のアスペクト比を保ちつつ、カード枠内を埋める（object-fit: coverの挙動）
+        // 画像のアスペクト比を計算
         const imgRatio = img.width / img.height;
         const cardRatio = CARD_WIDTH / CARD_HEIGHT;
-        let sx = 0, sy = 0, sWidth = img.width, sHeight = img.height;
+        
+        let drawWidth, drawHeight;
 
+        // 【変更点】画像全体が枠内に収まるように縮小する処理（はみ出し防止）
         if (imgRatio > cardRatio) {
-          sWidth = img.height * cardRatio;
-          sx = (img.width - sWidth) / 2;
+          // 画像の方が横長の場合、横幅を枠に合わせる
+          drawWidth = CARD_WIDTH;
+          drawHeight = CARD_WIDTH / imgRatio;
         } else {
-          sHeight = img.width / cardRatio;
-          sy = (img.height - sHeight) / 2;
+          // 画像の方が縦長の場合、縦幅を枠に合わせる
+          drawHeight = CARD_HEIGHT;
+          drawWidth = CARD_HEIGHT * imgRatio;
         }
 
-        // 画像を描画
-        ctx.drawImage(img, sx, sy, sWidth, sHeight, x, y, CARD_WIDTH, CARD_HEIGHT);
+        // 枠内の中央に配置するための座標微調整
+        const dx = x + (CARD_WIDTH - drawWidth) / 2;
+        const dy = y + (CARD_HEIGHT - drawHeight) / 2;
 
-        // カット用のガイドライン（薄いグレー）を引く
-        ctx.strokeStyle = '#E2E8F0';
-        ctx.lineWidth = 2;
+        // 画像を描画
+        ctx.drawImage(img, 0, 0, img.width, img.height, dx, dy, drawWidth, drawHeight);
+
+        // カット用のガイドライン（薄いグレーの枠線）を描画
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 4; // 少し見やすく太めに
         ctx.strokeRect(x, y, CARD_WIDTH, CARD_HEIGHT);
 
         downloadBtn.style.display = 'inline-block';
@@ -138,10 +148,12 @@
   downloadBtn.addEventListener('click', function() {
     const link = document.createElement('a');
     link.download = 'tcg_format_Lsize.jpg';
-    link.href = canvas.toDataURL('image/jpeg', 1.0); // 高画質JPEGとして書き出し
+    link.href = canvas.toDataURL('image/jpeg', 1.0);
     link.click();
   });
 </script>
 
 </body>
 </html>
+
+```
