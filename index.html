@@ -21,10 +21,12 @@
     border-radius: 8px;
     padding: 24px;
     box-shadow: 0 0 15px rgba(6, 182, 212, 0.2);
-    max-width: 100%;
+    width: 100%;
+    max-width: 400px;
     text-align: center;
+    box-sizing: border-box;
   }
-  h2 { color: #22d3ee; margin-top: 0; font-weight: 500; letter-spacing: 1px; }
+  h2 { color: #22d3ee; margin-top: 0; font-weight: 500; letter-spacing: 1px; font-size: 1.2rem;}
   input[type="file"] {
     margin-bottom: 20px;
     padding: 10px;
@@ -36,9 +38,37 @@
     width: 100%;
     box-sizing: border-box;
   }
+  
+  /* スライダー周辺のスタイル */
+  .slider-container {
+    margin-bottom: 20px;
+    text-align: left;
+    background: rgba(0, 0, 0, 0.2);
+    padding: 15px;
+    border-radius: 6px;
+    border: 1px solid #1e293b;
+  }
+  .slider-container label {
+    display: block;
+    margin-bottom: 10px;
+    font-weight: bold;
+    color: #38bdf8;
+  }
+  .slider-container input[type="range"] {
+    width: 100%;
+    accent-color: #06b6d4;
+  }
+  .slider-note {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 8px;
+    line-height: 1.4;
+  }
+
   canvas {
     background-color: white;
-    max-width: 300px; /* スマホ画面等でのプレビュー用サイズ */
+    width: 100%;
+    max-width: 300px;
     height: auto;
     border: 2px solid #334155;
     border-radius: 4px;
@@ -55,9 +85,11 @@
     border-radius: 4px;
     cursor: pointer;
     transition: all 0.2s;
+    width: 100%;
+    box-sizing: border-box;
   }
   button:hover { background: #22d3ee; box-shadow: 0 0 10px rgba(34, 211, 238, 0.5); }
-  .note { font-size: 12px; color: #94a3b8; margin-top: 10px; text-align: left; line-height: 1.5; }
+  .note { font-size: 12px; color: #94a3b8; margin-top: 15px; text-align: left; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -65,11 +97,21 @@
 <div class="hud-container">
   <h2>L-SIZE TO TCG FORMATTER</h2>
   <input type="file" id="imageLoader" accept="image/*">
+  
+  <div class="slider-container" id="sliderContainer" style="display: none;">
+    <label for="scaleSlider">印刷サイズ調整: <span id="scaleValue">99</span>%</label>
+    <input type="range" id="scaleSlider" min="90" max="110" value="99" step="1">
+    <div class="slider-note">
+      ※コンビニ印刷はフチなし印刷の仕様で自動的に少し拡大されるため、98〜99%に設定すると実際のカードサイズ(63×88mm)に近くなります。
+    </div>
+  </div>
+
   <canvas id="canvas"></canvas>
   <button id="downloadBtn" style="display: none;">JPEGダウンロード</button>
+  
   <div class="note">
-    ※画像全体が枠内に収まるように調整されます（端は切れません）。<br>
-    ※生成された画像をコンビニの「写真プリント（L判）」で印刷し、薄いグレーの枠線に沿ってカットしてください。
+    ※画像全体が枠内に収まるように調整されます。<br>
+    ※生成された画像をコンビニの「写真プリント（L判）」で印刷し、グレーの枠線の内側を切るようにカットしてください。
   </div>
 </div>
 
@@ -79,75 +121,105 @@
   const L_WIDTH = 1051; 
   const L_HEIGHT = 1500;
 
-  // ポケカサイズ: 63mm × 88mm
-  const CARD_WIDTH = 744;
-  const CARD_HEIGHT = 1039;
+  // 基準となるポケカサイズ: 63mm × 88mm
+  const BASE_CARD_WIDTH = 744;
+  const BASE_CARD_HEIGHT = 1039;
 
   const canvas = document.getElementById('canvas');
   const ctx = canvas.getContext('2d');
   const downloadBtn = document.getElementById('downloadBtn');
+  const sliderContainer = document.getElementById('sliderContainer');
+  const scaleSlider = document.getElementById('scaleSlider');
+  const scaleValueDisplay = document.getElementById('scaleValue');
   
+  let currentImage = null; // 読み込んだ画像を保持する変数
+
   canvas.width = L_WIDTH;
   canvas.height = L_HEIGHT;
 
-  // 初期状態（真っ白なL判背景）を描画
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, L_WIDTH, L_HEIGHT);
+  // 初期状態の描画
+  clearCanvas();
 
+  function clearCanvas() {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, L_WIDTH, L_HEIGHT);
+  }
+
+  // メインの描画処理関数
+  function drawCard() {
+    if (!currentImage) return;
+
+    clearCanvas();
+
+    // スライダーのパーセンテージを取得 (例: 99% -> 0.99)
+    const scale = parseInt(scaleSlider.value, 10) / 100;
+
+    // スケールを適用したカードサイズを計算
+    const cardW = BASE_CARD_WIDTH * scale;
+    const cardH = BASE_CARD_HEIGHT * scale;
+
+    // L判の中央に配置するための左上座標
+    const x = (L_WIDTH - cardW) / 2;
+    const y = (L_HEIGHT - cardH) / 2;
+
+    // 画像と描画先のアスペクト比を比較してフィットさせる
+    const imgRatio = currentImage.width / currentImage.height;
+    const cardRatio = cardW / cardH;
+    
+    let drawWidth, drawHeight;
+
+    if (imgRatio > cardRatio) {
+      drawWidth = cardW;
+      drawHeight = cardW / imgRatio;
+    } else {
+      drawHeight = cardH;
+      drawWidth = cardH * imgRatio;
+    }
+
+    // 枠内の中央に配置
+    const dx = x + (cardW - drawWidth) / 2;
+    const dy = y + (cardH - drawHeight) / 2;
+
+    // 1. 画像を描画
+    ctx.drawImage(currentImage, 0, 0, currentImage.width, currentImage.height, dx, dy, drawWidth, drawHeight);
+
+    // 2. カット用のガイドラインを描画
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x, y, cardW, cardH);
+  }
+
+  // ファイル読み込みイベント
   document.getElementById('imageLoader').addEventListener('change', function(e) {
+    if (!e.target.files[0]) return;
+    
     const reader = new FileReader();
     reader.onload = function(event) {
       const img = new Image();
       img.onload = function() {
-        // 背景を白でリセット
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, L_WIDTH, L_HEIGHT);
-
-        // カード枠の左上座標（L判の中央に配置）
-        const x = (L_WIDTH - CARD_WIDTH) / 2;
-        const y = (L_HEIGHT - CARD_HEIGHT) / 2;
-
-        // 画像のアスペクト比を計算
-        const imgRatio = img.width / img.height;
-        const cardRatio = CARD_WIDTH / CARD_HEIGHT;
+        currentImage = img; // 画像を保持
+        drawCard();         // 描画実行
         
-        let drawWidth, drawHeight;
-
-        // 【変更点】画像全体が枠内に収まるように縮小する処理（はみ出し防止）
-        if (imgRatio > cardRatio) {
-          // 画像の方が横長の場合、横幅を枠に合わせる
-          drawWidth = CARD_WIDTH;
-          drawHeight = CARD_WIDTH / imgRatio;
-        } else {
-          // 画像の方が縦長の場合、縦幅を枠に合わせる
-          drawHeight = CARD_HEIGHT;
-          drawWidth = CARD_HEIGHT * imgRatio;
-        }
-
-        // 枠内の中央に配置するための座標微調整
-        const dx = x + (CARD_WIDTH - drawWidth) / 2;
-        const dy = y + (CARD_HEIGHT - drawHeight) / 2;
-
-        // 画像を描画
-        ctx.drawImage(img, 0, 0, img.width, img.height, dx, dy, drawWidth, drawHeight);
-
-        // カット用のガイドライン（薄いグレーの枠線）を描画
-        ctx.strokeStyle = '#CBD5E1';
-        ctx.lineWidth = 4; // 少し見やすく太めに
-        ctx.strokeRect(x, y, CARD_WIDTH, CARD_HEIGHT);
-
-        downloadBtn.style.display = 'inline-block';
+        // UIを表示
+        sliderContainer.style.display = 'block';
+        downloadBtn.style.display = 'block';
       }
       img.src = event.target.result;
     }
-    if(e.target.files[0]) {
-      reader.readAsDataURL(e.target.files[0]);
-    }
+    reader.readAsDataURL(e.target.files[0]);
   });
 
+  // スライダー変更イベント（リアルタイムに再描画）
+  scaleSlider.addEventListener('input', function() {
+    scaleValueDisplay.textContent = this.value;
+    drawCard();
+  });
+
+  // ダウンロード処理
   downloadBtn.addEventListener('click', function() {
     const link = document.createElement('a');
-    link.download = 'tcg_format_Lsize.jpg';
+    // ファイル名にパーセンテージを含める
+    link.download = `tcg_format_${scaleSlider.value}percent.jpg`;
     link.href = canvas.toDataURL('image/jpeg', 1.0);
     link.click();
   });
@@ -155,5 +227,6 @@
 
 </body>
 </html>
+
 
 ```
